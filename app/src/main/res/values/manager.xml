@@ -61,6 +61,7 @@
     <string name="ime_iflytek">讯飞输入法</string>
     <string name="ime_iflytek_xiaomi">讯飞输入法小米版</string>
     <string name="ime_doubao">豆包输入法</string>
+    <string name="ime_yuyan">雨燕输入法</string>
     <string name="ime_generic">系统输入法</string>
     <string name="ime_current">正在使用</string>
     <string name="ime_installed">已安装</string>

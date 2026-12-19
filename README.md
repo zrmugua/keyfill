@@ -54,6 +54,9 @@
 | 百度输入法 / 小米版 | `com.baidu.input`<br>`com.baidu.input_mi` | `Canvas` 级皮肤裁切保留原生入口 · 动态明暗对比 |
 | 讯飞输入法 / 小米版 | `com.iflytek.inputmethod`<br>`com.iflytek.inputmethod.miui` | 适配 `CandidateNext` / 智慧栏 / 经典顶栏与 `FIGI` / 小米版皮肤主题 |
 | 豆包输入法 | `com.bytedance.android.doubaoime` | 保留左侧工具箱入口 · 深浅色与毛玻璃皮肤对齐 · 悬浮键盘联动 |
+| 雨燕输入法 | `com.yuyan.pinyin` | 保留左侧雨燕 Logo · 跟随输入法主题明暗 · 打开剪贴板 / 设置面板时自动避让 |
+
+> [小企鹅输入法（fcitx5-android）](https://github.com/fcitx5-android/fcitx5-android) 已原生支持键盘内联自动填充，无需本模块，在其「设置 → 虚拟键盘」中保持「显示内嵌自动填充建议」开启即可。
 
 ---
 

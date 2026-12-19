@@ -170,6 +170,8 @@ final class KeyboardInlineUi {
                 candidate = findXiaoAiRootView();
             } else if (candidate == null && target.family == KeyboardTarget.Family.BAIDU) {
                 candidate = findBaiduCandFrameAgent();
+            } else if (candidate == null && target.family == KeyboardTarget.Family.YUYAN) {
+                candidate = YuyanToolbar.findHost(service);
             }
             if (candidate != null && candidate.getWidth() > 0 && candidate.getHeight() > 0 && candidate.isShown()
                     && candidate.isAttachedToWindow()) {
@@ -333,6 +335,7 @@ final class KeyboardInlineUi {
             case BAIDU -> BaiduToolbar.bind(service, candidate, dark);
             case IFLYTEK -> IflytekToolbar.bind(service, candidate, dark);
             case DOUBAO -> DoubaoToolbar.bind(candidate, dark);
+            case YUYAN -> YuyanToolbar.bind(candidate, dark);
             default -> null;
         };
         if (toolbar == null) {
@@ -501,6 +504,7 @@ final class KeyboardInlineUi {
             case BAIDU -> BaiduToolbar.isDark(service);
             case IFLYTEK -> IflytekToolbar.isDark(service);
             case DOUBAO -> DoubaoToolbar.isDark(service);
+            case YUYAN -> YuyanToolbar.isDark(service);
             default -> isNightMode(service.getResources().getConfiguration());
         };
     }

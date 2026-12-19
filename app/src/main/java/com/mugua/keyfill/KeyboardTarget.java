@@ -22,7 +22,9 @@ enum KeyboardTarget {
     IFLYTEK_XIAOMI(Family.IFLYTEK, "com.iflytek.inputmethod.miui", ".FlyIME", "",
             "com.iflytek.inputmethod.keyboard.normal.InputView", R.string.ime_iflytek_xiaomi),
     DOUBAO(Family.DOUBAO, "com.bytedance.android.doubaoime", ".ImeService", "",
-            "com.bytedance.common_biz.tool_bar.view.views.CandidateToolbarHostLayout", R.string.ime_doubao);
+            "com.bytedance.common_biz.tool_bar.view.views.CandidateToolbarHostLayout", R.string.ime_doubao),
+    YUYAN(Family.YUYAN, "com.yuyan.pinyin", "com.yuyan.imemodule.service.ImeService", "",
+            "com.yuyan.imemodule.view.CandidatesBar", R.string.ime_yuyan);
 
     enum Family {
         WETYPE,
@@ -30,7 +32,8 @@ enum KeyboardTarget {
         SOGOU,
         BAIDU,
         IFLYTEK,
-        DOUBAO
+        DOUBAO,
+        YUYAN
     }
 
     final Family family;
