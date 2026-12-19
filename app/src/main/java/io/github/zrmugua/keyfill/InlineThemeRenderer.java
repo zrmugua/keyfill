@@ -1,4 +1,4 @@
-package com.mugua.keyfill;
+package io.github.zrmugua.keyfill;
 
 import android.content.res.Configuration;
 import android.content.res.Resources;
@@ -14,8 +14,8 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 final class InlineThemeRenderer {
-    static final String LIGHT_STYLE = "com.mugua.keyfill.style.light";
-    static final String DARK_STYLE = "com.mugua.keyfill.style.dark";
+    static final String LIGHT_STYLE = "io.github.zrmugua.keyfill.style.light";
+    static final String DARK_STYLE = "io.github.zrmugua.keyfill.style.dark";
 
     static void install(AutofillModule module, ClassLoader systemLoader) throws ReflectiveOperationException {
         String autofillPackage = "com.android.server.autofill.";

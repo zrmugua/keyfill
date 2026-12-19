@@ -1,4 +1,4 @@
-package com.mugua.keyfill
+package io.github.zrmugua.keyfill
 
 import android.app.Activity
 import android.content.ClipData

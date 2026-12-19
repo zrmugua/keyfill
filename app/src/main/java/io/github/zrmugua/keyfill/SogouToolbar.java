@@ -1,4 +1,4 @@
-package com.mugua.keyfill;
+package io.github.zrmugua.keyfill;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
