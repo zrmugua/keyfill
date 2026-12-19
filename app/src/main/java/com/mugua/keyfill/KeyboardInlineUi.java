@@ -60,6 +60,8 @@ final class KeyboardInlineUi {
     private List<InlineSuggestion> pending = List.of();
     private View strip;
     private int responseVersion;
+    private boolean requestDark;
+    private boolean requestFollowsSystem;
 
     KeyboardInlineUi(InputMethodService service, KeyboardTarget target) {
         this.service = service;
@@ -69,6 +71,8 @@ final class KeyboardInlineUi {
     InlineSuggestionsRequest createRequest() {
         boolean systemDark = isNightMode(Resources.getSystem().getConfiguration());
         boolean imeDark = isDarkTheme();
+        requestDark = imeDark;
+        requestFollowsSystem = imeDark == systemDark;
         Bundle styles = UiVersions.newStylesBuilder().addStyle(suggestionStyle(imeDark)).build();
         if (imeDark == systemDark) {
             styles.putBundle(InlineThemeRenderer.LIGHT_STYLE,
@@ -335,7 +339,7 @@ final class KeyboardInlineUi {
             case BAIDU -> BaiduToolbar.bind(service, candidate, dark);
             case IFLYTEK -> IflytekToolbar.bind(service, candidate, dark);
             case DOUBAO -> DoubaoToolbar.bind(candidate, dark);
-            case YUYAN -> YuyanToolbar.bind(candidate, dark);
+            case YUYAN -> YuyanToolbar.bind(candidate, requestDark, requestFollowsSystem);
             default -> null;
         };
         if (toolbar == null) {

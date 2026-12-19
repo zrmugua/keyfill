@@ -5,6 +5,7 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
@@ -20,6 +21,7 @@ import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -37,22 +39,40 @@ import java.util.Map;
 final class YuyanToolbar extends LinearLayout implements ImeToolbar, ViewTreeObserver.OnPreDrawListener {
     private static final String KEYBOARD_PACKAGE = "com.yuyan.pinyin";
 
+    /**
+     * The last bound CandidatesBar. Inline requests arrive while the keyboard is still hidden, when the
+     * bar cannot be found in the window; Yuyan keeps re-tinting it on theme changes, so it still tells
+     * the current theme brightness.
+     */
+    private static WeakReference<ViewGroup> lastHost = new WeakReference<>(null);
+
     private final ViewGroup candidate;
     private final Rect logoBounds = new Rect();
     private final Map<View, Float> savedAlphas = new IdentityHashMap<>();
     private final List<GradientDrawable> slotShapes = new ArrayList<>();
+    /** Text brightness and keyboard brightness the pill fill currently matches. */
     private boolean dark;
+    private boolean keyboardDark;
+    /** Brightness requested for the card text, and whether the request carried both styles. */
+    private final boolean requestDark;
+    private final boolean followsSystem;
     private int logoInset;
     private final int leftPad;
     private final int rightPad;
     private final int heightPx;
 
-    static YuyanToolbar bind(ViewGroup candidate, boolean initialDark) {
+    /**
+     * @param requestDark   IME brightness when the inline request was created; the card text is rendered for it
+     * @param followsSystem whether the request carried light and dark styles, so the system re-renders the
+     *                      card text whenever the system night mode changes
+     */
+    static YuyanToolbar bind(ViewGroup candidate, boolean requestDark, boolean followsSystem) {
         if (menuContainer(candidate) == null) {
             AutofillModule.log("Yuyan toolbar bindings unavailable");
             return null;
         }
-        return new YuyanToolbar(candidate, initialDark);
+        lastHost = new WeakReference<>(candidate);
+        return new YuyanToolbar(candidate, requestDark, followsSystem);
     }
 
     /** Locates the CandidatesBar by resource id when its class name is not recognised. */
@@ -74,6 +94,9 @@ final class YuyanToolbar extends LinearLayout implements ImeToolbar, ViewTreeObs
             if (host == null) {
                 host = findHost(service);
             }
+            if (host == null) {
+                host = lastHost.get();
+            }
             Boolean themed = host == null ? null : themeIsDark(host);
             if (themed != null) {
                 return themed;
@@ -82,10 +105,13 @@ final class YuyanToolbar extends LinearLayout implements ImeToolbar, ViewTreeObs
         return isNightConfig(service);
     }
 
-    private YuyanToolbar(ViewGroup candidate, boolean initialDark) {
+    private YuyanToolbar(ViewGroup candidate, boolean requestDark, boolean followsSystem) {
         super(candidate.getContext());
         this.candidate = candidate;
-        this.dark = initialDark;
+        this.requestDark = requestDark;
+        this.followsSystem = followsSystem;
+        dark = textDark();
+        keyboardDark = keyboardIsDark();
         logoInset = resolveLogoInset();
         leftPad = dp(6);
         rightPad = dp(10);
@@ -119,11 +145,12 @@ final class YuyanToolbar extends LinearLayout implements ImeToolbar, ViewTreeObs
 
     @Override
     public Drawable cardBackground(boolean pinned, boolean isDark) {
+        // The pill follows the brightness the system rendered the card text for, keeping it readable.
         GradientDrawable shape = new GradientDrawable();
         shape.setCornerRadius(heightPx / 2f);
-        shape.setColor(pillFill(isDark));
+        shape.setColor(pillFill(dark, keyboardDark));
         slotShapes.add(shape);
-        return new RippleDrawable(ColorStateList.valueOf(isDark ? 0x24ffffff : 0x19000000), shape, null);
+        return new RippleDrawable(ColorStateList.valueOf(dark ? 0x24ffffff : 0x19000000), shape, null);
     }
 
     @Override
@@ -172,17 +199,31 @@ final class YuyanToolbar extends LinearLayout implements ImeToolbar, ViewTreeObs
         return true;
     }
 
+    /**
+     * Keeps the pill readable: a Yuyan theme switch the system does not know about leaves the card text
+     * rendered for the old brightness until the next request, so the pill follows the text, not the theme.
+     */
     private void syncTheme() {
-        Boolean themed = themeIsDark(candidate);
-        boolean currentDark = themed != null ? themed : isNightConfig(candidate.getContext());
-        if (currentDark == dark) {
+        boolean currentDark = textDark();
+        boolean currentKeyboardDark = keyboardIsDark();
+        if (currentDark == dark && currentKeyboardDark == keyboardDark) {
             return;
         }
         dark = currentDark;
-        int fill = pillFill(currentDark);
+        keyboardDark = currentKeyboardDark;
+        int fill = pillFill(currentDark, currentKeyboardDark);
         for (GradientDrawable shape : slotShapes) {
             shape.setColor(fill);
         }
+    }
+
+    private boolean keyboardIsDark() {
+        Boolean themed = themeIsDark(candidate);
+        return themed != null ? themed : isNightConfig(candidate.getContext());
+    }
+
+    private boolean textDark() {
+        return followsSystem ? systemNight() : requestDark;
     }
 
     /**
@@ -326,6 +367,22 @@ final class YuyanToolbar extends LinearLayout implements ImeToolbar, ViewTreeObs
     private static boolean isNightConfig(Context context) {
         return (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private static boolean systemNight() {
+        return (Resources.getSystem().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /**
+     * Translucent fills blend into a keyboard of the same brightness; when the card text was rendered for the
+     * other brightness (theme switched since the request), a solid fill keeps the light text readable.
+     */
+    private static int pillFill(boolean dark, boolean keyboardDark) {
+        if (dark && !keyboardDark) {
+            return 0xf0333538;
+        }
+        return pillFill(dark);
     }
 
     private static int pillFill(boolean dark) {
