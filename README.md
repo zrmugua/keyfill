@@ -56,8 +56,6 @@
 | 豆包输入法 | `com.bytedance.android.doubaoime` | 保留左侧工具箱入口 · 深浅色与毛玻璃皮肤对齐 · 悬浮键盘联动 |
 | 雨燕输入法 | `com.yuyan.pinyin` | 保留左侧雨燕 Logo · 跟随输入法主题明暗 · 打开剪贴板 / 设置面板时自动避让 |
 
-> [小企鹅输入法（fcitx5-android）](https://github.com/fcitx5-android/fcitx5-android) 已原生支持键盘内联自动填充，无需本模块，在其「设置 → 虚拟键盘」中保持「显示内嵌自动填充建议」开启即可。
-
 ---
 
 ## HyperOS 通行密钥（Passkey）解锁
