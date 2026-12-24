@@ -66,8 +66,7 @@ final class BaiduToolbar extends LinearLayout implements ImeToolbar, ViewTreeObs
     private Method handlerPasteMethod;
     private Field oemInputStateField;
     private Method oemInputStateActiveMethod;
-    private Method oemHandlerExtra2Method;
-    private Method oemHandlerExtra3Method;
+    private Method[] oemHandlerStateMethods;
     private Field oemCandHasWordsField;
     private Field oemCandStripField;
     private Method oemCandStripActiveMethod;
@@ -209,7 +208,7 @@ final class BaiduToolbar extends LinearLayout implements ImeToolbar, ViewTreeObs
             }
             return null;
         } catch (ClassNotFoundException ignored) {
-            Class<?> oemRender = Class.forName("wk1.b", false, loader);
+            Class<?> oemRender = findOemSkinRender(loader);
             if (oemRender.getMethod("x").invoke(null) != null) {
                 return new Object[]{
                         oemRender.getMethod("F").invoke(null),
@@ -219,6 +218,22 @@ final class BaiduToolbar extends LinearLayout implements ImeToolbar, ViewTreeObs
             }
             return null;
         }
+    }
+
+    /** The obfuscated skin class moves between OEM releases, and its old name can be reused. */
+    private static Class<?> findOemSkinRender(ClassLoader loader) throws ReflectiveOperationException {
+        for (String name : new String[]{"wk1.b", "xk1.b"}) {
+            try {
+                Class<?> type = Class.forName(name, false, loader);
+                type.getMethod("x");
+                type.getMethod("F");
+                type.getMethod("G");
+                return type;
+            } catch (ClassNotFoundException | NoSuchMethodException ignored) {
+                // Try the name used by the next release.
+            }
+        }
+        throw new ClassNotFoundException("Baidu OEM skin render");
     }
 
     private BaiduToolbar(InputMethodService service, ViewGroup candidate, boolean initialDark)
@@ -468,7 +483,9 @@ final class BaiduToolbar extends LinearLayout implements ImeToolbar, ViewTreeObs
             keymapMacField = findField(cvClass, "b");
             keymapHasToolbarField = findField(keymapMacField.getType(), "a");
             inputStatMacField = findField(cvClass, "c");
-            inputStatVoiceHwMethod = inputStatMacField.getType().getMethod(xiaomiOem ? "p0" : "m");
+            inputStatVoiceHwMethod = xiaomiOem
+                    ? findStateMethod(inputStatMacField.getType(), "p0", "U0")
+                    : inputStatMacField.getType().getMethod("m");
         }
         Object keymapMac = keymapMacField.get(candidateView);
         Object statMac = inputStatMacField.get(candidateView);
@@ -509,7 +526,7 @@ final class BaiduToolbar extends LinearLayout implements ImeToolbar, ViewTreeObs
                 oemCandStripField = findField(cvClass, "f");
                 oemCandStripActiveMethod = oemCandStripField.getType().getMethod("s");
                 oemInputStateField = findField(cvClass, "u");
-                oemInputStateActiveMethod = oemInputStateField.getType().getMethod("R");
+                oemInputStateActiveMethod = findStateMethod(oemInputStateField.getType(), "R", "U");
             }
             Object inputState = oemInputStateField.get(candidateView);
             if (inputState != null && Boolean.TRUE.equals(oemInputStateActiveMethod.invoke(inputState))) {
@@ -521,13 +538,15 @@ final class BaiduToolbar extends LinearLayout implements ImeToolbar, ViewTreeObs
                     return true;
                 }
             }
-            if (oemHandlerExtra2Method == null && oemHandlerExtra3Method == null) {
-                Class<?> hClass = handler.getClass();
-                oemHandlerExtra2Method = findOptionalMethod(hClass, "B1");
-                oemHandlerExtra3Method = findOptionalMethod(hClass, "x1");
+            if (oemHandlerStateMethods == null) {
+                oemHandlerStateMethods = findOemHandlerStateMethods(handler.getClass());
             }
-            return (oemHandlerExtra2Method != null && Boolean.TRUE.equals(oemHandlerExtra2Method.invoke(handler)))
-                    || (oemHandlerExtra3Method != null && Boolean.TRUE.equals(oemHandlerExtra3Method.invoke(handler)));
+            for (Method method : oemHandlerStateMethods) {
+                if (Boolean.TRUE.equals(method.invoke(handler))) {
+                    return true;
+                }
+            }
+            return false;
         }
         if (handlerExtraStateMethod == null) {
             Class<?> hClass = handler.getClass();
@@ -688,6 +707,33 @@ final class BaiduToolbar extends LinearLayout implements ImeToolbar, ViewTreeObs
             shape.setColor(dark ? 0x2bffffff : 0xe6ffffff);
         }
         shape.setStroke(0, Color.TRANSPARENT);
+    }
+
+    /** Special strip states such as the clipboard hint; 10.6.125.171 turned B1 into a void method. */
+    private static Method[] findOemHandlerStateMethods(Class<?> handlerClass) {
+        Method b1 = findOptionalMethod(handlerClass, "B1");
+        String[] names = b1 != null && b1.getReturnType() == boolean.class
+                ? new String[]{"B1", "x1"}
+                : new String[]{"u1", "v1", "x1"};
+        List<Method> methods = new ArrayList<>();
+        for (String name : names) {
+            Method method = findOptionalMethod(handlerClass, name);
+            if (method != null && method.getReturnType() == boolean.class) {
+                methods.add(method);
+            }
+        }
+        return methods.toArray(new Method[0]);
+    }
+
+    /** Returns the first no-argument boolean method, listing obfuscated names from oldest to newest. */
+    private static Method findStateMethod(Class<?> type, String... names) throws NoSuchMethodException {
+        for (String name : names) {
+            Method method = findOptionalMethod(type, name);
+            if (method != null && method.getReturnType() == boolean.class) {
+                return method;
+            }
+        }
+        throw new NoSuchMethodException(type.getName() + "." + String.join("/", names));
     }
 
     private static Method findOptionalMethod(Class<?> start, String name, Class<?>... parameterTypes) {
