@@ -709,12 +709,12 @@ final class BaiduToolbar extends LinearLayout implements ImeToolbar, ViewTreeObs
         shape.setStroke(0, Color.TRANSPARENT);
     }
 
-    /** Special strip states such as the clipboard hint; 10.6.125.171 turned B1 into a void method. */
+    /** Logo notice states; 10.6.125.171 shifted B1/x1 to A1/w1 and reused B1 for a void method. */
     private static Method[] findOemHandlerStateMethods(Class<?> handlerClass) {
         Method b1 = findOptionalMethod(handlerClass, "B1");
         String[] names = b1 != null && b1.getReturnType() == boolean.class
                 ? new String[]{"B1", "x1"}
-                : new String[]{"u1", "v1", "x1"};
+                : new String[]{"A1", "w1"};
         List<Method> methods = new ArrayList<>();
         for (String name : names) {
             Method method = findOptionalMethod(handlerClass, name);
