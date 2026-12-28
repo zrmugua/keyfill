@@ -14,11 +14,14 @@ import android.view.ViewOutlineProvider;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.PopupWindow;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 
 /** Hosts the inline row beside the first tool in the docked Compose keyboard. */
@@ -33,7 +36,8 @@ final class XiaoAiToolbar extends LinearLayout implements ViewTreeObserver.OnPre
     final int edgePadding;
     private final Object uiState;
     private final Method currentMode;
-    private final Method isFloating;
+    private final Object floatingManager;
+    private final Field floatingWindow;
     private final Method toolbarTop;
     private final Object candidates;
     private final Object composing;
@@ -44,7 +48,8 @@ final class XiaoAiToolbar extends LinearLayout implements ViewTreeObserver.OnPre
     private final int[] surfaceLocation = new int[2];
     private final View keyboardContent;
     private final Object materialHelper;
-    private final Method materialEnabled;
+    private final Object materialEnabled;
+    private final Method materialEnabledValue;
     private final Field materialView;
     private final Rect coveredToolbar = new Rect();
     private final Rect lastCoveredToolbar = new Rect();
@@ -81,7 +86,8 @@ final class XiaoAiToolbar extends LinearLayout implements ViewTreeObserver.OnPre
         super(candidate.getContext());
         uiState = resolveServiceComponent(service, "getUiStateManager", "uiStateManager");
         currentMode = resolveCurrentModeMethod(uiState);
-        isFloating = accessibleMethod(uiState, "x");
+        floatingManager = resolveServiceComponent(service, "getFloatingKeyboardManager", "floatingKeyboardManager");
+        floatingWindow = singleField(floatingManager.getClass(), PopupWindow.class);
         toolbarTop = resolveToolbarTopMethod(uiState);
         Object decoding = resolveServiceComponent(service, "getDecodingInfo", "decodingInfo");
         candidates = stateFlow(decoding, "b");
@@ -93,17 +99,20 @@ final class XiaoAiToolbar extends LinearLayout implements ViewTreeObserver.OnPre
         edgePadding = dimension("toolbar_padding", 17);
         keyboardContent = resolveKeyboardContent(candidate);
         Object helper = null;
-        Method enabled = null;
+        Object enabled = null;
+        Method enabledValue = null;
         Field backdrop = null;
         try {
             helper = resolveServiceComponent(service, "getHyperMaterialHelper", "hyperMaterialHelper");
-            enabled = accessibleMethod(helper, "i");
+            enabled = resolveMaterialEnabledState(helper);
+            enabledValue = accessibleMethod(enabled, "getValue");
             backdrop = resolveMaterialViewField(helper.getClass());
         } catch (ReflectiveOperationException | RuntimeException unavailable) {
             // The opaque toolbar is available without HyperMaterial bindings.
         }
         materialHelper = helper;
         materialEnabled = enabled;
+        materialEnabledValue = enabledValue;
         materialView = backdrop;
         setVisibility(INVISIBLE);
     }
@@ -184,7 +193,7 @@ final class XiaoAiToolbar extends LinearLayout implements ViewTreeObserver.OnPre
             return false;
         }
         try {
-            return Boolean.TRUE.equals(materialEnabled.invoke(materialHelper))
+            return Boolean.TRUE.equals(materialEnabledValue.invoke(materialEnabled))
                     && materialView.get(materialHelper) instanceof View backdrop && backdrop.isShown();
         } catch (ReflectiveOperationException | RuntimeException unavailable) {
             return false;
@@ -260,7 +269,7 @@ final class XiaoAiToolbar extends LinearLayout implements ViewTreeObserver.OnPre
         }
         try {
             return currentMode.invoke(uiState) instanceof Enum<?> mode && "MAIN".equals(mode.name())
-                    && Boolean.FALSE.equals(isFloating.invoke(uiState))
+                    && !isFloating()
                     && candidateValue.invoke(candidates) instanceof Collection<?> list && list.isEmpty()
                     && composingValue.invoke(composing) instanceof CharSequence text && text.length() == 0;
         } catch (ReflectiveOperationException | RuntimeException unavailable) {
@@ -268,6 +277,11 @@ final class XiaoAiToolbar extends LinearLayout implements ViewTreeObserver.OnPre
             AutofillModule.log("Super Xiao Ai candidate state unavailable");
             return false;
         }
+    }
+
+    private boolean isFloating() throws IllegalAccessException {
+        // The floating keyboard lives in its own popup window; the state getters are renamed between releases.
+        return floatingWindow.get(floatingManager) instanceof PopupWindow window && window.isShowing();
     }
 
     private int dimension(String name, int fallbackDp) {
@@ -396,20 +410,50 @@ final class XiaoAiToolbar extends LinearLayout implements ViewTreeObserver.OnPre
         } catch (NoSuchFieldException ignored) {
             // Fall through to type matching.
         }
+        return singleField(helperClass, View.class);
+    }
+
+    private static Field singleField(Class<?> owner, Class<?> type) throws NoSuchFieldException {
         Field match = null;
-        for (Field field : helperClass.getDeclaredFields()) {
-            if (View.class.isAssignableFrom(field.getType())) {
+        for (Field field : owner.getDeclaredFields()) {
+            if (type.isAssignableFrom(field.getType())) {
                 if (match != null) {
-                    throw new NoSuchFieldException("materialView");
+                    throw new NoSuchFieldException(type.getSimpleName());
                 }
                 match = field;
             }
         }
         if (match == null) {
-            throw new NoSuchFieldException("materialView");
+            throw new NoSuchFieldException(type.getSimpleName());
         }
         match.setAccessible(true);
         return match;
+    }
+
+    /** The enabled flag is the first boolean state the helper declares; R8 assigns a..z before A..Z. */
+    private static Object resolveMaterialEnabledState(Object helper) throws ReflectiveOperationException {
+        List<Field> fields = new ArrayList<>(List.of(helper.getClass().getDeclaredFields()));
+        fields.sort(Comparator.comparingInt((Field field) -> field.getName().length())
+                .thenComparing(field -> Character.isUpperCase(field.getName().charAt(0)))
+                .thenComparing(Field::getName));
+        for (Field field : fields) {
+            if (field.getType().isPrimitive() || Modifier.isStatic(field.getModifiers())) {
+                continue;
+            }
+            field.setAccessible(true);
+            Object state = field.get(helper);
+            if (state == null) {
+                continue;
+            }
+            try {
+                if (accessibleMethod(state, "getValue").invoke(state) instanceof Boolean) {
+                    return state;
+                }
+            } catch (NoSuchMethodException ignored) {
+                // Not an observable state.
+            }
+        }
+        throw new NoSuchFieldException("materialEnabled");
     }
 
     private static Object stateFlow(Object decoding, String name) throws ReflectiveOperationException {
