@@ -90,8 +90,8 @@ final class XiaoAiToolbar extends LinearLayout implements ViewTreeObserver.OnPre
         floatingWindow = singleField(floatingManager.getClass(), PopupWindow.class);
         toolbarTop = resolveToolbarTopMethod(uiState);
         Object decoding = resolveServiceComponent(service, "getDecodingInfo", "decodingInfo");
-        candidates = stateFlow(decoding, "b");
-        composing = stateFlow(decoding, "j");
+        candidates = firstState(decoding, Collection.class);
+        composing = firstState(decoding, CharSequence.class);
         candidateValue = accessibleMethod(candidates, "getValue");
         composingValue = accessibleMethod(composing, "getValue");
         height = dimension("keyboard_top_bar_height", 58);
@@ -104,7 +104,7 @@ final class XiaoAiToolbar extends LinearLayout implements ViewTreeObserver.OnPre
         Field backdrop = null;
         try {
             helper = resolveServiceComponent(service, "getHyperMaterialHelper", "hyperMaterialHelper");
-            enabled = resolveMaterialEnabledState(helper);
+            enabled = firstState(helper, Boolean.class);
             enabledValue = accessibleMethod(enabled, "getValue");
             backdrop = resolveMaterialViewField(helper.getClass());
         } catch (ReflectiveOperationException | RuntimeException unavailable) {
@@ -430,9 +430,12 @@ final class XiaoAiToolbar extends LinearLayout implements ViewTreeObserver.OnPre
         return match;
     }
 
-    /** The enabled flag is the first boolean state the helper declares; R8 assigns a..z before A..Z. */
-    private static Object resolveMaterialEnabledState(Object helper) throws ReflectiveOperationException {
-        List<Field> fields = new ArrayList<>(List.of(helper.getClass().getDeclaredFields()));
+    /**
+     * Finds the first declared observable state holding the given type. The candidates, composing text and blur flag
+     * each come first among their type, while their names shift between releases. R8 assigns a..z before A..Z.
+     */
+    private static Object firstState(Object owner, Class<?> valueType) throws ReflectiveOperationException {
+        List<Field> fields = new ArrayList<>(List.of(owner.getClass().getDeclaredFields()));
         fields.sort(Comparator.comparingInt((Field field) -> field.getName().length())
                 .thenComparing(field -> Character.isUpperCase(field.getName().charAt(0)))
                 .thenComparing(Field::getName));
@@ -441,25 +444,19 @@ final class XiaoAiToolbar extends LinearLayout implements ViewTreeObserver.OnPre
                 continue;
             }
             field.setAccessible(true);
-            Object state = field.get(helper);
+            Object state = field.get(owner);
             if (state == null) {
                 continue;
             }
             try {
-                if (accessibleMethod(state, "getValue").invoke(state) instanceof Boolean) {
+                if (valueType.isInstance(accessibleMethod(state, "getValue").invoke(state))) {
                     return state;
                 }
             } catch (NoSuchMethodException ignored) {
                 // Not an observable state.
             }
         }
-        throw new NoSuchFieldException("materialEnabled");
-    }
-
-    private static Object stateFlow(Object decoding, String name) throws ReflectiveOperationException {
-        Field field = decoding.getClass().getDeclaredField(name);
-        field.setAccessible(true);
-        return field.get(decoding);
+        throw new NoSuchFieldException(valueType.getSimpleName());
     }
 
     private static Method accessibleMethod(Object instance, String name) throws NoSuchMethodException {
