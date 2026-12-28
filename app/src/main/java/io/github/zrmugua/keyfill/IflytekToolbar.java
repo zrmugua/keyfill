@@ -218,10 +218,6 @@ final class IflytekToolbar extends LinearLayout implements ImeToolbar, ViewTreeO
             if (isBlack != null && Boolean.TRUE.equals(isBlack.invoke(null, skinId))) {
                 return true;
             }
-            Method isNewerBlack = findOptionalMethod(constants, "isNewerDefaultWhiteBlackSkin", String.class);
-            if (isNewerBlack != null && Boolean.TRUE.equals(isNewerBlack.invoke(null, skinId))) {
-                return true;
-            }
             Method isWhite = findOptionalMethod(constants, "isDefaultWhiteSkin", String.class);
             if (isWhite != null && Boolean.TRUE.equals(isWhite.invoke(null, skinId))) {
                 return false;
